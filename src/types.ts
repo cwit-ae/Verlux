@@ -27,6 +27,18 @@ export interface DictionaryEntry {
   allowPartialMatch: boolean;
   /** Known aliases, slang spellings, abbreviations */
   aliases: string[];
+  /**
+   * Also match inside a longer word when every leftover part is an ordinary
+   * English word of at least three letters ("shit" + "magnet", but not
+   * "Har" + "shit"). Narrower than `allowPartialMatch`; leave that `false`.
+   */
+  compoundMatch?: boolean;
+  /** Words that cancel the match when they come right after it. See `PhraseEntry`. */
+  notFollowedBy?: string[];
+  /** Words that cancel the match when they come right before it. */
+  notPrecededBy?: string[];
+  /** Only match at the end of a sentence or clause. */
+  atClauseEnd?: boolean;
 }
 
 /** A detected profanity match in the input text */
@@ -65,6 +77,13 @@ export interface VerluxConfig {
   minSeverity?: Severity;
   /** Whitelist of words to never flag. Entries are lowercased — matching is always case-insensitive. */
   whitelist?: string[];
+  /**
+   * Names of people in the conversation, such as `['Sofia Lund']`. A word is
+   * cleared only where it is used as part of that name: the full name, or one
+   * part of it after a title, greeting or sign-off ("Ms Lund"). Unlike a
+   * `whitelist` entry, it does not excuse the same word elsewhere.
+   */
+  knownNames?: string[];
 }
 
 /** Internal resolved config with all defaults applied */
@@ -76,6 +95,8 @@ export interface ResolvedConfig {
   transliteration: boolean;
   minSeverity: Severity;
   whitelist: Set<string>;
+  /** Each known name as its lowercased words. */
+  knownNames: string[][];
 }
 
 /** Toxicity score breakdown */

@@ -113,13 +113,21 @@ npm test
 The suite includes (among other things):
 
 - An end-to-end coverage benchmark mirroring the HateCheck taxonomy.
-- A 468-input substring-collision regression corpus ([`tests/false-positives.test.ts`](./tests/false-positives.test.ts)).
+- A 584-input substring-collision regression corpus ([`tests/false-positives.test.ts`](./tests/false-positives.test.ts)).
 - Per-language tokenizer, normalizer, and dictionary tests.
 
 If your change touches the dictionary or the detection pipeline, please:
 
 1. Add at least one regression test that fails without your change and passes with it.
 2. Re-run the benchmark (`node scripts/benchmark.mjs` after `npm run build`) and report the precision/recall numbers in the pull-request description if they shift.
+
+### Inside-word matching
+
+If you add or change an entry with `allowPartialMatch` or `compoundMatch`, or add to `src/dictionaries/compound-words.ts`, run `node scripts/audit-partial-entries.mjs <list.txt>` on large, varied lists of names and ordinary words. Decide each hit on its own.
+
+### Real messages
+
+`scripts/evaluate-messages.mjs` measures accuracy on labelled messages. Get approval to use the data, anonymise it, and keep it in `eval-data/`, which git ignores. Never use the `holdout` messages to write rules. The file format is described at the top of the script.
 
 ---
 

@@ -28,6 +28,7 @@ import type {
 import { buildIndex, detect } from './engine/matcher.js';
 import { getWords, getPhrases, availableLanguages } from './dictionaries/index.js';
 import { tokenize } from './engine/tokenizer.js';
+import { unicodeFold } from './engine/normalizer.js';
 
 // Re-export types for consumers
 export type {
@@ -49,6 +50,7 @@ const DEFAULTS: ResolvedConfig = {
   transliteration: true,
   minSeverity: 'low',
   whitelist: new Set(),
+  knownNames: [],
 };
 
 const VALID_SEVERITIES: readonly Severity[] = ['low', 'medium', 'high'];
@@ -107,6 +109,12 @@ function validateConfig(config: VerluxConfig): void {
       }
     }
   }
+  if (config.knownNames !== undefined) {
+    const names: unknown = config.knownNames;
+    if (!Array.isArray(names) || !names.every(n => typeof n === 'string' && n.trim().length > 0)) {
+      throw new TypeError('verlux: knownNames must be an array of non-empty strings');
+    }
+  }
 }
 
 function resolveConfig(config?: VerluxConfig): ResolvedConfig {
@@ -124,6 +132,10 @@ function resolveConfig(config?: VerluxConfig): ResolvedConfig {
     // coercion is required here (a coercion via `String(w)` would let a
     // poisoned `toString` propagate an arbitrary error out of the call).
     whitelist: new Set((config.whitelist ?? []).map(w => w.toLowerCase())),
+    // Split the same way as the input, so the two can be compared word by word.
+    knownNames: (config.knownNames ?? [])
+      .map(name => tokenize(unicodeFold(name).text).map(t => t.value.toLowerCase()))
+      .filter(parts => parts.length > 0),
   };
 }
 
@@ -156,6 +168,25 @@ function validateDictionaryEntry(entry: DictionaryEntry, i: number): void {
   if (typeof entry.allowPartialMatch !== 'boolean') {
     throw new TypeError(`verlux: dictionary entry "${entry.word}" has invalid "allowPartialMatch"`);
   }
+  if (entry.compoundMatch !== undefined && typeof entry.compoundMatch !== 'boolean') {
+    throw new TypeError(`verlux: dictionary entry "${entry.word}" has invalid "compoundMatch"`);
+  }
+  validateContextRules(entry, `dictionary entry "${entry.word}"`);
+}
+
+function validateContextRules(entry: DictionaryEntry | PhraseEntry, label: string): void {
+  for (const field of ['notFollowedBy', 'notPrecededBy'] as const) {
+    const list = entry[field];
+    if (list === undefined) continue;
+    if (!Array.isArray(list) || !list.every(w => typeof w === 'string' && w.trim().length > 0)) {
+      throw new TypeError(
+        `verlux: ${label} has invalid "${field}" (expected an array of non-empty strings)`
+      );
+    }
+  }
+  if (entry.atClauseEnd !== undefined && typeof entry.atClauseEnd !== 'boolean') {
+    throw new TypeError(`verlux: ${label} has invalid "atClauseEnd"`);
+  }
 }
 
 function validatePhraseEntry(entry: PhraseEntry, i: number): void {
@@ -181,18 +212,7 @@ function validatePhraseEntry(entry: PhraseEntry, i: number): void {
       `verlux: phrase entry "${entry.phrase}" has invalid category "${String(entry.category)}"`
     );
   }
-  for (const field of ['notFollowedBy', 'notPrecededBy'] as const) {
-    const list = entry[field];
-    if (list === undefined) continue;
-    if (!Array.isArray(list) || !list.every(w => typeof w === 'string' && w.trim().length > 0)) {
-      throw new TypeError(
-        `verlux: phrase entry "${entry.phrase}" has invalid "${field}" (expected an array of non-empty strings)`
-      );
-    }
-  }
-  if (entry.atClauseEnd !== undefined && typeof entry.atClauseEnd !== 'boolean') {
-    throw new TypeError(`verlux: phrase entry "${entry.phrase}" has invalid "atClauseEnd"`);
-  }
+  validateContextRules(entry, `phrase entry "${entry.phrase}"`);
 }
 
 /**

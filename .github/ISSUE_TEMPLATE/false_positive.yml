@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the report. False positives are graded against a 468-input regression corpus, and every confirmed report typically results in a new corpus entry — so this is genuinely useful.
+        Thanks for the report. False positives are graded against a 584-input regression corpus, and every confirmed report typically results in a new corpus entry — so this is genuinely useful.
 
   - type: input
     id: verlux-version

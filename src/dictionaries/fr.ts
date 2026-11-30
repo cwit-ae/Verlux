@@ -195,7 +195,8 @@ export const FR_WORDS: DictionaryEntry[] = [
   },
   {
     word: 'putain',
-    normalized: ['putains', 'putin', 'poutain'],
+    // `putin` is deliberately not listed: it is a surname.
+    normalized: ['putains', 'poutain'],
     language: 'fr',
     severity: 'medium',
     category: 'insult',
