@@ -11,6 +11,10 @@
 <h1 align="center">Verlux</h1>
 
 <p align="center">
+  <img src="https://raw.githubusercontent.com/cwit-ae/Verlux/main/.github/assets/verlux-demo.gif" alt="Verlux detecting disguised and multilingual insults" width="830" />
+</p>
+
+<p align="center">
   <strong>Profanity and abusive-language detection across English, Hinglish, Spanish, French, and German — every loaded language scanned simultaneously in a single pass, with no per-call language hint required, including inputs that mix multiple languages within one sentence.</strong>
 </p>
 
