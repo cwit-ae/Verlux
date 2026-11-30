@@ -27,3 +27,6 @@ nbproject/
 *.code-workspace
 *.sublime-project
 *.sublime-workspace
+
+
+brag-output/
