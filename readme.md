@@ -40,7 +40,7 @@
 - **Five languages, one call.** English, Hinglish, Spanish, French, and German are scanned in the same pass with no per-call language hint required — including inputs that mix multiple languages in a single sentence.
 - **Severity, category, and toxicity score per match.** Every detection carries a `severity` (`low` / `medium` / `high`) and a `category` (`slur`, `sexual`, `insult`, `hate`, `threat`, `drug`, `other`), and `score()` returns a normalized toxicity score with a complete category breakdown — suitable for moderation queues and call-centre dashboards.
 - **Cross-script Unicode obfuscation resistance.** Cyrillic and Greek look-alike codepoints (`fuсk` with a Cyrillic `с`), fullwidth forms (`ｆｕｃｋ`), mathematical-alphanumeric variants (`𝐟𝐮𝐜𝐤`), ligatures, zero-width / invisible characters, and combining-mark overlays (`f̸u̸c̸k̸`) are all folded to canonical ASCII before matching — and result positions are mapped back to the original input so highlighters, censors, and downstream tooling keep working unchanged.
-- **Zero dependencies, fully offline, ~150 µs per sentence.** A 2 MB memory footprint and a 3 ms cold start. Substring-collision-resistant against a 581-input regression corpus.
+- **Zero dependencies, fully offline, ~150 µs per sentence.** A 2 MB memory footprint and a 3 ms cold start. Substring-collision-resistant against a 584-input regression corpus.
 
 ```ts
 import { verlux } from "verlux";
@@ -194,7 +194,7 @@ Returns an array of `DetectionResult` objects describing every abusive word or p
 interface DetectionResult {
   original: string; // Original text as it appeared
   matched: string; // Dictionary word it matched against
-  language: string; // 'en' | 'hi-latn' | 'es'
+  language: string; // 'en' | 'hi-latn' | 'es' | 'fr' | 'de'
   severity: "low" | "medium" | "high";
   category: "slur" | "sexual" | "insult" | "hate" | "threat" | "drug" | "other";
   position: [number, number]; // Start and end indices in the input
@@ -245,6 +245,18 @@ const strict = verlux.configure({
 });
 ```
 
+### Known names
+
+Pass the names of the people in a conversation with `knownNames`. A word is cleared only where it is part of that name: the full name, or one part of it after a title, greeting or sign-off.
+
+```ts
+verlux.isClean("Sofia Lund called", { knownNames: ["Sofia Lund"] }); // true
+verlux.isClean("Ms Lund called", { knownNames: ["Sofia Lund"] }); // true
+verlux.isClean("Sofia Lund, mera lund", { knownNames: ["Sofia Lund"] }); // false
+```
+
+A `whitelist` entry for `lund` would also allow the abuse in the last example. A one-word name needs a title, greeting or sign-off every time.
+
 ### `verlux.addWords(entries)` and `verlux.addPhrases(entries)`
 
 Extend the dictionary at runtime with validated entries.
@@ -279,6 +291,11 @@ verlux.addPhrases([
 
 Phrases are matched as written and with English contractions spelled out, so a phrase entered as `you will pay for this` also matches `you'll pay for this`, and one entered with a contraction matches the full form. Context words are compared the same way (`"not"` also matches `didn't`) and case-insensitively; for Hinglish phrases they go through the same spelling folds as the phrase itself. Punctuation between a phrase and its neighbour breaks the link: `notFollowedBy: ["down"]` does not cancel `"it should die. Down with it"`. `atClauseEnd` is satisfied by the end of the text, a line break, or any punctuation or emoji, but not by another word. Phrases may be any length.
 
+Word entries also accept these optional fields:
+
+- `compoundMatch: true` also matches the word inside a longer one when every leftover part is an ordinary English word of at least three letters.
+- `notFollowedBy`, `notPrecededBy` and `atClauseEnd` work as they do for phrases.
+
 ---
 
 ## Configuration
@@ -292,6 +309,7 @@ interface VerluxConfig {
   transliteration?: boolean; // Enable transliteration (default: true)
   minSeverity?: Severity; // Minimum severity to report (default: 'low')
   whitelist?: string[]; // Words or phrases to never flag (case-insensitive)
+  knownNames?: string[]; // Names to clear only where they are used as names
 }
 ```
 
@@ -398,7 +416,7 @@ We evaluated our dataset against a 90-sample test corpus structured to mirror th
 
 ### Substring-Collision Resistance
 
-In addition to the end-to-end benchmark above, our dataset is regression-tested against a dedicated corpus of 581 innocent inputs whose surface forms contain a profane substring — the classical _Scunthorpe_ problem. The corpus is reproduced in [`tests/false-positives.test.ts`](./tests/false-positives.test.ts) and runs as part of the standard Jest suite. Specific vocabulary is not reproduced here.
+In addition to the end-to-end benchmark above, our dataset is regression-tested against a dedicated corpus of 584 innocent inputs whose surface forms contain a profane substring — the classical _Scunthorpe_ problem. The corpus is reproduced in [`tests/false-positives.test.ts`](./tests/false-positives.test.ts) and runs as part of the standard Jest suite. Specific vocabulary is not reproduced here.
 
 | Category                                                                 | Items tested | False positives |
 | ------------------------------------------------------------------------ | ------------ | --------------- |
@@ -410,12 +428,12 @@ In addition to the end-to-end benchmark above, our dataset is regression-tested 
 | Place names containing a profane substring (classical _Scunthorpe_ case) | 18           | 0               |
 | Proper names that overlap with dictionary entries                        | 7            | 0               |
 | Medical and educational terminology                                      | 6            | 0               |
-| Fuzzy-match near-collisions (one edit away from a dictionary entry)      | 401          | 0               |
+| Fuzzy-match near-collisions (one edit away from a dictionary entry)      | 404          | 0               |
 | Cross-language & normalization-fold collisions (exact / collapsed forms) | 36           | 0               |
 | Everyday UI words previously hit by an over-eager l33t substitution      | 7            | 0               |
 | Pure-digit tokens (HTTP codes, years) that would l33t-decode to profanity | 10          | 0               |
 | Acronyms whose repeated-letter collapse lands on a 2-char abbreviation alias | 18       | 0               |
-| **Total**                                                                | **581**      | **0**           |
+| **Total**                                                                | **584**      | **0**           |
 
 > **Scope.** This corpus measures resistance to _substring-overlap_ false positives only — that is, inputs that incidentally contain profane characters within an unrelated word. It does **not** measure resistance to _exact-word_ collisions, where a dictionary entry appears verbatim inside an idiomatic, technical, or otherwise benign sentence (for example, the verb _"murder"_ inside the business idiom _"let us murder the competition"_, which is the single false positive recorded in the coverage benchmark above). Such exact-word collisions are an inherent property of any dictionary that takes incitement vocabulary seriously and are intended to be neutralised at integration time via the per-instance [`whitelist`](#configuration) configuration option. The one bounded exception, covered by the cross-language row above, is a single benign token that collides with a _different language's_ dictionary entry or with a profanity root only after the normalization/transliteration folds (for example the everyday English word _"cook"_ collapsing onto an alias of a high-severity term); these are neutralised in the shipped safelist rather than left to integration-time configuration. The *transliteration* half of that class is additionally closed structurally rather than by safelist: the Hinglish phonetic folds are lossy by design, so their output is matched against the Hinglish dictionary alone and can no longer reach an English, Spanish, French, or German entry — an everyday word such as _"pushy"_ or _"theta"_ therefore cannot collapse onto a foreign root at all, whether or not anyone thought to safelist it. Two-character abbreviation aliases (common shorthand for high-severity terms in several languages) are additionally gated structurally: they match only when the input surface form is the alias itself or an explicitly listed punctuated variant, so arbitrary acronyms — including ones not present in any safelist — can never reach them through the repetition-collapse, l33t-decode, or transliteration folds.
 
@@ -484,9 +502,9 @@ Measured on commodity developer hardware with the full multi-language index load
 
 ## Dictionary Coverage
 
-**Total:** 5 languages — 741 words and 147 phrases across English, Hinglish, Spanish, French, and German. The tables below describe the dictionary at the category level only. Specific vocabulary is deliberately omitted from this document; the authoritative wordlists reside under [`src/dictionaries/`](./src/dictionaries).
+**Total:** 5 languages — 741 words and 148 phrases across English, Hinglish, Spanish, French, and German. The tables below describe the dictionary at the category level only. Specific vocabulary is deliberately omitted from this document; the authoritative wordlists reside under [`src/dictionaries/`](./src/dictionaries).
 
-### English — 518 words, 95 phrases
+### English — 518 words, 96 phrases
 
 | Category                         | Entries | Scope                                                                                                         |
 | -------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
@@ -504,7 +522,7 @@ Measured on commodity developer hardware with the full multi-language index load
 | Self-harm references             | 5       | Direct references and common abbreviations, with complementary phrase detection                               |
 | Explicit-content terms           | 15+     | Vocabulary used to describe pornographic or non-consensual content                                            |
 | Drug references                  | 4       | Commonly misused substance names                                                                              |
-| Phrases                          | 95      | Multi-word expressions including violent threats, hate-ideology slogans, and incitements to self-harm         |
+| Phrases                          | 96      | Multi-word expressions including violent threats, hate-ideology slogans, and incitements to self-harm         |
 
 ### Hinglish (Hindi–Latin script) — 32 words, 13 phrases
 
@@ -654,6 +672,8 @@ Verlux is a **dictionary-based** detection system. It is designed to catch expli
 - **Sarcasm is out of scope.** Utterances whose hostile intent depends on tone or context rather than explicit vocabulary require contextual understanding that dictionary matching cannot provide.
 - **Coded language and evolving slang require ongoing dictionary maintenance.** Dog-whistles and newly coined terms will not be detected until they are added to the dictionary.
 - **L33t that looks like a code is not decoded.** To keep postcodes, quantities and IDs clean, mixed letter/digit tokens of three characters (`f4g`, `a55`), digit-heavy short tokens (`5h17`, `pi55`), and the occasional spelling that is also a valid postcode are read literally. Interleaved l33t in longer words (`sh1t`, `n1gg3r`, `a55hole`, `fagg07`) is unaffected.
+- **Some profanity is matched inside a longer word only next to an ordinary word.** This keeps real names clean: `shit` is flagged in `shitmagnet` but not in `Harshit` or `Takeshita`. The list of ordinary words is small and reviewed, so unusual compounds typed without a space (`shitburrito`) are missed. Add the ones you need with [`addWords`](#verluxaddwordsentries-and-verluxaddphrasesentries).
+- **Context for single words covers five words only.** `retard`, `negro`, `phuc`, `lund` and `kutta` are cleared when the sentence language, signs of a name, or who the word is aimed at clearly show a harmless use. If the evidence is unclear, or the sentence is very long, the word stays flagged.
 - **The system is context-blind.** Benign idioms that superficially overlap with violent or abusive vocabulary are handled by a combination of safelists and phrase rules, but no dictionary system can reason about speaker intent.
 - **Phrase context rules look one step away.** A phrase rule sees the words immediately around the match and whether the sentence ends there — enough to tell "the noise should die down" or "you will pay for this order" from the threat, but not "you will pay for this, the shop said". Some phrases stay ambiguous by nature and are kept for safety: self-harm phrases also match people discussing the topic, and "I will find you" still matches the friendly "I'll find you when I land". Contractions typed without an apostrophe are expanded only where the spelling is unambiguous, so `ill kill you` (`ill` is also a word) is not read as `I'll`.
 

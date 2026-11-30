@@ -165,7 +165,10 @@ export function expandContractions(tokens: readonly Token[], input: string): Phr
   return out;
 }
 
-/** A `PhraseEntry`'s context constraints, resolved to comparison keys once. */
+/** The context constraints a `PhraseEntry` or `DictionaryEntry` can declare. */
+export type ContextRules = Pick<PhraseEntry, 'notFollowedBy' | 'notPrecededBy' | 'atClauseEnd'>;
+
+/** An entry's context constraints, resolved to comparison keys once. */
 export interface CompiledPhraseContext {
   /** Word sequences that cancel the match when they come right after it. */
   notFollowedBy: string[][];
@@ -175,7 +178,7 @@ export interface CompiledPhraseContext {
 }
 
 /** Whether an entry declares any context constraint at all. */
-export function hasPhraseContext(entry: PhraseEntry): boolean {
+export function hasPhraseContext(entry: ContextRules): boolean {
   return Boolean(
     entry.atClauseEnd ||
     (entry.notFollowedBy && entry.notFollowedBy.length > 0) ||
@@ -189,7 +192,7 @@ export function hasPhraseContext(entry: PhraseEntry): boolean {
  * constraint written `"don't"` compares equal to input `dont` and `do not`.
  */
 export function compilePhraseContext(
-  entry: PhraseEntry,
+  entry: ContextRules,
   tokenize: (s: string) => Token[],
   wordKey: (word: string) => string
 ): CompiledPhraseContext {

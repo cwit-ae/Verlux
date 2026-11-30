@@ -792,7 +792,7 @@ export const EN_WORDS: DictionaryEntry[] = [
     severity: "high",
     category: "sexual",
     allowPartialMatch: true,
-    aliases: ["f*ck", "f**k", "fck", "fu*k", "f uck", "fcuk", "fuq"],
+    aliases: ["f*ck", "f**k", "fck", "fu*k", "f uck", "fcuk", "fuq", "fukc", "stfu"],
   },
   {
     word: "motherfucker",
@@ -948,8 +948,37 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "medium",
     category: "insult",
-    allowPartialMatch: true,
-    aliases: ["s**t", "s*it", "shite", "shiit", "shyt", "sheit"],
+    // As a plain substring it flags real names (Harshit, Ishita, Kshitij,
+    // Yamashita), so inside a longer word it only counts next to ordinary
+    // words (`compoundMatch`). Forms that rule cannot reach, such as
+    // inflections and set phrases, are listed as aliases. They are not
+    // entries of their own, so they keep reporting as "shit" and add no new
+    // fuzzy-match targets.
+    allowPartialMatch: false,
+    compoundMatch: true,
+    aliases: [
+      "s**t", "s*it", "shite", "shiit", "shyt", "sheit",
+      // A closing "!" decodes to "i", and "shiti" is a real name (Shiti), so
+      // the disguised spellings are listed as typed.
+      "$hit!", "sh!t!", "$h!t!", "$h1t!",
+      // "shity" is what stretched spellings ("shiiitty") collapse to.
+      "shits", "shitty", "shity", "shittier", "shitted", "shittily",
+      "shittiness", "shites", "shitey",
+      "batshit", "horseshit", "dogshit", "chickenshit", "ratshit", "pigshit",
+      "bugshit", "birdshit", "jackshit", "hotshit", "toughshit", "nobullshit",
+      "dipshits",
+      "shitshow", "shitstorm", "shitpost", "shitposts", "shitposting",
+      "shitposter", "shitlist", "shitless", "shitloads", "shitton",
+      "shitheads", "shitholes", "shitbird", "shitlord", "shitcan", "shitcoin",
+      "shitkicker", "shitstirrer", "shittalk", "shittalking", "shitass",
+      "shitfest", "shitbox", "shitshows", "shitstorms", "shitlords",
+      "shitbirds", "shitcoins", "shitcanned", "shitposters", "shitkickers",
+      "shitstirrers", "shiteating", "shitweasel", "shitgibbon", "shitstick",
+      "shitehawk",
+      // Set phrases typed without spaces.
+      "holyshit", "ohshit", "eatshit", "pieceofshit", "fullofshit",
+      "crockofshit", "sackofshit", "loadofshit",
+    ],
   },
   {
     word: "ass",
@@ -2888,8 +2917,9 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "medium",
     category: "sexual",
-    allowPartialMatch: true,
-    aliases: [],
+    // Inside-word matching is off: it flags Glasscock.
+    allowPartialMatch: false,
+    aliases: ["asscocks"],
   },
   {
     word: "asscracker",
@@ -2951,8 +2981,9 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "medium",
     category: "sexual",
-    allowPartialMatch: true,
-    aliases: [],
+    // Inside-word matching is off: it flags grasshopper.
+    allowPartialMatch: false,
+    aliases: ["asshoppers"],
   },
   {
     word: "assjacker",
@@ -3059,8 +3090,9 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "high",
     category: "slur",
-    allowPartialMatch: true,
-    aliases: [],
+    // Inside-word matching is off: it flags boongary.
+    allowPartialMatch: false,
+    aliases: ["boongas"],
   },
   {
     word: "buttcheeks",
@@ -3086,8 +3118,9 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "high",
     category: "slur",
-    allowPartialMatch: true,
-    aliases: [],
+    // Inside-word matching is off: it flags chinchilla.
+    allowPartialMatch: false,
+    aliases: ["chincs"],
   },
   {
     word: "cockbite",
@@ -3266,8 +3299,9 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "low",
     category: "sexual",
-    allowPartialMatch: true,
-    aliases: [],
+    // Inside-word matching is off: it flags scooter.
+    allowPartialMatch: false,
+    aliases: ["cooters"],
   },
   {
     word: "coprolagnia",
@@ -3329,8 +3363,9 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "low",
     category: "sexual",
-    allowPartialMatch: true,
-    aliases: [],
+    // Inside-word matching is off: it flags cummerbund, Cummerata.
+    allowPartialMatch: false,
+    aliases: ["cummers"],
   },
   {
     word: "cumslut",
@@ -3365,8 +3400,9 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "low",
     category: "sexual",
-    allowPartialMatch: true,
-    aliases: [],
+    // Inside-word matching is off: it flags seacunnies.
+    allowPartialMatch: false,
+    aliases: ["cunnies"],
   },
   {
     word: "cuntface",
@@ -3581,7 +3617,8 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "low",
     category: "sexual",
-    allowPartialMatch: true,
+    // Inside-word matching is off: it flags dolcetto.
+    allowPartialMatch: false,
     aliases: [],
   },
   {
@@ -3626,7 +3663,8 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "medium",
     category: "insult",
-    allowPartialMatch: true,
+    // Inside-word matching is off: it flags duchess, Duchesne.
+    allowPartialMatch: false,
     aliases: [],
   },
   {
@@ -3977,7 +4015,8 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "high",
     category: "slur",
-    allowPartialMatch: true,
+    // Inside-word matching is off: it flags Gaydos.
+    allowPartialMatch: false,
     aliases: [],
   },
   {
@@ -4067,8 +4106,9 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "high",
     category: "slur",
-    allowPartialMatch: true,
-    aliases: [],
+    // Inside-word matching is off: it flags Chesher, baksheeshes.
+    allowPartialMatch: false,
+    aliases: ["heshes"],
   },
   {
     word: "hotsex",
@@ -4166,8 +4206,9 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "low",
     category: "sexual",
-    allowPartialMatch: true,
-    aliases: [],
+    // Inside-word matching is off: it flags Kummerow, kummerbund.
+    allowPartialMatch: false,
+    aliases: ["kummers"],
   },
   {
     word: "kumming",
@@ -4427,7 +4468,8 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "low",
     category: "sexual",
-    allowPartialMatch: true,
+    // Inside-word matching is off: it flags shagginess.
+    allowPartialMatch: false,
     aliases: [],
   },
   {
@@ -4634,7 +4676,8 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "high",
     category: "sexual",
-    allowPartialMatch: true,
+    // Inside-word matching is off: it flags Purushottam, shootaround.
+    allowPartialMatch: false,
     aliases: [],
   },
   {
@@ -4679,8 +4722,9 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "low",
     category: "sexual",
-    allowPartialMatch: true,
-    aliases: [],
+    // Inside-word matching is off: it flags strapontin.
+    allowPartialMatch: false,
+    aliases: ["strapons"],
   },
   {
     word: "strappado",
@@ -4778,8 +4822,9 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "high",
     category: "slur",
-    allowPartialMatch: true,
-    aliases: [],
+    // Inside-word matching is off: it flags twinkie, twinkler, Ostwinkle.
+    allowPartialMatch: false,
+    aliases: ["twinks", "twinked"],
   },
   {
     word: "urophilia",
@@ -4787,7 +4832,8 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "low",
     category: "sexual",
-    allowPartialMatch: true,
+    // Inside-word matching is off: it flags europhilia.
+    allowPartialMatch: false,
     aliases: [],
   },
   {
@@ -4805,7 +4851,8 @@ export const EN_WORDS: DictionaryEntry[] = [
     language: "en",
     severity: "low",
     category: "sexual",
-    allowPartialMatch: true,
+    // Inside-word matching is off: it flags swanky.
+    allowPartialMatch: false,
     aliases: [],
   },
   {
@@ -5017,6 +5064,15 @@ export const EN_PHRASES: PhraseEntry[] = [
     language: "en",
     severity: "high",
     category: "threat",
+  },
+  // "I hope you die laughing" and "I hope you die peacefully" are not threats.
+  {
+    phrase: "hope you die",
+    words: ["hope", "you", "die"],
+    language: "en",
+    severity: "high",
+    category: "threat",
+    notFollowedBy: ["laughing", "happy", "peacefully", "of laughter"],
   },
   // "they did not deserve to die" is grief, not a threat. Contractions are
   // expanded first, so "didn't" reads as "did not".

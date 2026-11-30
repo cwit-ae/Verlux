@@ -30,3 +30,6 @@ nbproject/
 
 
 brag-output/
+
+# Real messages for scripts/evaluate-messages.mjs. Never commit these.
+eval-data/

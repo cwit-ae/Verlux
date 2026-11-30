@@ -27,7 +27,9 @@ import {
   devanagariToLatinVariants,
   foldTokenForPhrase,
 } from './transliterator.js';
+import { isClearedByContext, isPartOfKnownName } from './word-context.js';
 import { AhoCorasick } from './aho-corasick.js';
+import { COMPOUND_WORDS } from '../dictionaries/compound-words.js';
 import {
   expandContractions,
   hasPhraseContext,
@@ -87,6 +89,11 @@ const NEUTRAL_SAFE_WORDS: readonly string[] = [
   'rands',     // plural — Rand currency, RAND staff
   'wang',      // Wang — extremely common Chinese surname (~95M people); also Wang Computer, Vera Wang, Wang Wei. The mild slang sense (severity:low) is dwarfed by surname use.
   'wangs',     // plural / possessive form of the surname
+  'dikshit',   // Indian surname, one edit from `dipshit` (fuzzy similarity 0.857)
+  'dishit',    // Indian given name, also one edit from `dipshit`
+  // Names that contain `porn`, or collapse onto it ("Poornima" → "pornima").
+  'sporn', 'poornima',
+  'dolcetto',  // Italian wine, one edit from `dolcett`
 ];
 
 const EN_SAFE_WORDS: readonly string[] = [
@@ -495,6 +502,7 @@ const EN_SAFE_WORDS: readonly string[] = [
   'eradiate',                     // ≠ eradicate (archaic: to shoot forth like rays)
   'revulsive',                    // ≠ repulsive (medical: a counterirritant)
   'despicably',                   // ≠ despicable (the benign adverb form)
+  'poorness', 'poornesses',       // collapse onto "porn" ("porness")
   'degenerated',                  // ≠ degenerate ("the situation degenerated")
 
   // ── Cross-language collisions: everyday English words that exact-match a
@@ -503,7 +511,8 @@ const EN_SAFE_WORDS: readonly string[] = [
   // (`languages: ['fr']`) drops them and restores detection there.
   // `bite`/`bites` ("a snake bite", "the dog bites") are identical to the
   // French entry `bite` and its plural in `normalized` (fr.ts). Its alias
-  // forms (`bitte`, `bittes`, `b1te`) stay detectable in every config.
+  // forms `bittes` and `b1te` stay detectable in every config; `bitte` is
+  // German for "please" and is excused in DE_SAFE_WORDS.
   'bite', 'bites',
   // `con`/`cons` ("pros and cons", "a con artist") are identical to the French
   // entry `con` (insult/high) and its `normalized` plural (fr.ts). English
@@ -593,6 +602,9 @@ const DE_SAFE_WORDS: readonly string[] = [
   'vogel', 'voegel', 'vögel', 'vogels',
   // `titten` fuzzy-close to `bitten`, `sitten`, `mitten`
   'bitten', 'sitten', 'mitten',
+  // `bitte` ("please") is identical to an alias of the French `bite`. Keyed
+  // `de`, so `languages: ['fr']` still detects it.
+  'bitte',
   // `bumsen` fuzzy-close to `pumpen`, `summen`
   'pumpen', 'summen',
   // `poppen` fuzzy-close to `stoppen`, `hoppen`, `koppen`
@@ -870,6 +882,10 @@ interface DictionaryIndex {
   /** Aho-Corasick automaton over allowPartialMatch words (all languages) —
    *  O(n + z) multi-pattern scan regardless of dictionary size. */
   partialAutomaton: AhoCorasick<DictionaryEntry>;
+  /** Compiled context rules of single-word entries, by `wordContextKey`. */
+  wordContexts: Map<string, CompiledPhraseContext>;
+  /** `compoundMatch` entries, with the normalized word to look for. */
+  compounds: Array<{ pattern: string; entry: DictionaryEntry }>;
   /** Whether any partial-match patterns exist (skip scan if empty). */
   hasPartialPatterns: boolean;
   /**
@@ -881,6 +897,8 @@ interface DictionaryIndex {
   safeWords: Set<string>;
 }
 
+const wordContextKey = (language: string, word: string): string => `${language}:${word}`;
+
 /**
  * Build an optimized index from dictionary entries for fast lookup.
  */
@@ -890,6 +908,8 @@ export function buildIndex(entries: DictionaryEntry[], phrases: PhraseEntry[] = 
   const allWords: string[] = [];
   const partialAutomaton = new AhoCorasick<DictionaryEntry>();
   const seenPartialKeys = new Set<string>();
+  const compounds: DictionaryIndex['compounds'] = [];
+  const wordContexts: DictionaryIndex['wordContexts'] = new Map();
   // Languages are derived from the entries rather than taken as a parameter so
   // that per-call language overrides and custom dictionaries resolve the same
   // way, with no second source of truth to keep in sync.
@@ -936,6 +956,16 @@ export function buildIndex(entries: DictionaryEntry[], phrases: PhraseEntry[] = 
         seenPartialKeys.add(normCanonical);
         partialAutomaton.add(normCanonical, entry);
       }
+    }
+    if (hasPhraseContext(entry)) {
+      wordContexts.set(
+        wordContextKey(entry.language, entry.word),
+        compilePhraseContext(entry, tokenize, phraseWordKey(entry.language))
+      );
+    }
+    if (entry.compoundMatch) {
+      const pattern = normalize(canonical);
+      if (pattern.length >= 3) compounds.push({ pattern, entry });
     }
   }
 
@@ -1005,6 +1035,8 @@ export function buildIndex(entries: DictionaryEntry[], phrases: PhraseEntry[] = 
     phraseFirstWords,
     allWords,
     partialAutomaton,
+    compounds,
+    wordContexts,
     hasPartialPatterns: seenPartialKeys.size > 0,
     safeWords: resolveSafeWords(languages),
   };
@@ -1044,6 +1076,11 @@ export function detect(
     if (keepsDigitsLiteral(token.value, codeContext[seg] ?? false)) literalTokens.add(token);
   }
 
+  // Built on first use and shared by every match: only entries with context
+  // rules need it, and building it per match would be quadratic.
+  let expandedWords: ExpandedWords | null = null;
+  const expanded = (): ExpandedWords => (expandedWords ??= expandWords(tokens, input));
+
   // Phase 1: Single-word detection (clean tokens)
   for (const token of tokens) {
     // Skip tokens embedded in snake_case identifiers (e.g. `fk` inside
@@ -1052,7 +1089,7 @@ export function detect(
     if (isInsideSnakeCase(token, input)) continue;
     if (hexTokens.has(token)) continue;
     const result = matchToken(token, index, config, literalTokens.has(token));
-    if (result) {
+    if (result && !isExcused(result, tokens, input, index, config, expanded)) {
       results.push(result);
     }
   }
@@ -1070,7 +1107,7 @@ export function detect(
     // at least one `_`-separated piece is multi-char.
     if (isSnakeCaseIdentifier(segment.value)) continue;
     const result = matchRawSegment(segment, index, config, codeContext[i]);
-    if (result) {
+    if (result && !isExcused(result, tokens, input, index, config, expanded)) {
       results.push(result);
     }
   }
@@ -1084,9 +1121,12 @@ export function detect(
   // Deduplicate overlapping results (keep highest confidence)
   const deduped = deduplicateResults(results);
 
-  // Fast path: when the input was already ASCII-canonical the fold is a
-  // no-op and indices line up, so we can skip the remap pass.
-  if (input === originalInput) return deduped;
+  // When the input needed no folding the positions already line up, so only
+  // `original` has to be taken from the input: a merged token ("a s s") holds
+  // the joined letters used for matching, not the text as it was typed.
+  if (input === originalInput) {
+    return deduped.map(r => ({ ...r, original: originalInput.slice(...r.position) }));
+  }
 
   return deduped.map(r => {
     const origStart = indexMap[r.position[0]];
@@ -1097,6 +1137,78 @@ export function detect(
       original: originalInput.slice(origStart, origEnd),
     };
   });
+}
+
+/** The contraction-expanded words, and where each token starts in them. */
+interface ExpandedWords {
+  stream: PhraseToken[];
+  firstIndex: Map<Token, number>;
+}
+
+function expandWords(tokens: readonly Token[], input: string): ExpandedWords {
+  const stream = expandContractions(tokens, input);
+  const firstIndex = new Map<Token, number>();
+  stream.forEach((t, i) => {
+    if (!firstIndex.has(t.source)) firstIndex.set(t.source, i);
+  });
+  return { stream, firstIndex };
+}
+
+/** Index of the first token at or after `position` (binary search). */
+function firstTokenFrom(tokens: readonly Token[], position: number): number {
+  let low = 0;
+  let high = tokens.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (tokens[mid].start < position) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+/**
+ * Whether a single-word match is excused by what surrounds it: a known name,
+ * the entry's own context rules, or the ambiguous-word rules.
+ *
+ * Runs on matches only, so clean text pays nothing for it. It runs on EVERY
+ * match, so nothing here may take time proportional to the whole message.
+ */
+function isExcused(
+  result: DetectionResult,
+  tokens: readonly Token[],
+  input: string,
+  index: DictionaryIndex,
+  config: ResolvedConfig,
+  expanded: () => ExpandedWords
+): boolean {
+  const [start, end] = result.position;
+  const first = firstTokenFrom(tokens, start);
+  if (first === tokens.length || tokens[first].end > end) return false;
+  let last = first;
+  while (last + 1 < tokens.length && tokens[last + 1].end <= end) last++;
+  // A raw segment may carry punctuation ("Lund!"), but symbols that can stand
+  // for letters mean it is not simply these words.
+  const around = input.slice(start, tokens[first].start) + input.slice(tokens[last].end, end);
+  if (stripEdgePunct(around) !== '') return false;
+
+  if (
+    config.knownNames.length > 0 &&
+    isPartOfKnownName(config.knownNames, tokens, first, last, input)
+  ) {
+    return true;
+  }
+
+  const rules = index.wordContexts.get(wordContextKey(result.language, result.matched));
+  if (rules) {
+    const { stream, firstIndex } = expanded();
+    const from = firstIndex.get(tokens[first])!;
+    let to = from;
+    while (to + 1 < stream.length && stream[to + 1].start <= tokens[last].start) to++;
+    const wordKey = phraseWordKey(result.language);
+    if (violatesPhraseContext(rules, stream, from, to, input, wordKey)) return true;
+  }
+
+  return first === last && isClearedByContext(tokens, first, input);
 }
 
 interface RawSegment {
@@ -1299,6 +1411,39 @@ function matchRawSegment(
   // Normalize the full raw segment (this handles @$$hole → asshole, f.u.c.k → fuck)
   const variants = edgeDigits ? [normalize(raw)] : normalizeVariants(raw, literalDigits);
 
+  // A safelisted word with punctuation attached (`bitte!`, `*Dikshit*`). The
+  // word itself is excused, but the same symbols can also stand for letters
+  // (`rand!` is the currency or a disguised `randi`), so a reading that uses
+  // them as letters still counts when it is exactly a dictionary word.
+  const bare = stripEdgePunct(rawLower);
+  if (
+    bare !== rawLower &&
+    index.safeWords.has(bare) &&
+    !FLAGGED_WITH_PUNCTUATION.has(bare)
+  ) {
+    const bareVariants = new Set(normalizeVariants(bare, literalDigits));
+    for (const variant of variants) {
+      if (config.whitelist.has(variant)) return null;
+    }
+    for (const variant of variants) {
+      if (bareVariants.has(variant) || variant.length < MIN_VARIANT_KEY_LENGTH) continue;
+      const entry = lookupKey(index, variant, literalDigits);
+      if (entry && passesFilters(entry, config)) {
+        return {
+          original: raw,
+          matched: entry.word,
+          language: entry.language,
+          severity: entry.severity,
+          category: entry.category,
+          position: [segment.start, segment.end],
+          matchType: 'normalized',
+          confidence: 0.9,
+        };
+      }
+    }
+    return null;
+  }
+
   for (const variant of variants) {
     if (config.whitelist.has(variant)) return null;
     if (variant.length < MIN_VARIANT_KEY_LENGTH && variant !== rawLower) continue;
@@ -1336,6 +1481,24 @@ function matchRawSegment(
     }
   }
 
+  // Only when the segment is a single word: dropping a separator would join
+  // two ("cars-hit" → "carshit").
+  if (SINGLE_WORD_SEGMENT_RE.test(raw)) {
+    const compound = findCompound(variants, index, config);
+    if (compound) {
+      return {
+        original: raw,
+        matched: compound.word,
+        language: compound.language,
+        severity: compound.severity,
+        category: compound.category,
+        position: [segment.start, segment.end],
+        matchType: 'normalized',
+        confidence: 0.8,
+      };
+    }
+  }
+
   // Try fuzzy on normalized form
   if (config.fuzzyMatch) {
     const normalized = normalize(raw, literalDigits || edgeDigits);
@@ -1361,6 +1524,63 @@ function matchRawSegment(
     }
   }
 
+  return null;
+}
+
+/**
+ * Symbols people put around a word as punctuation or formatting. Left out on
+ * purpose: `$`, `@`, `#` and brackets, which at the edge of a word almost
+ * always replace a letter (`$hit`, `@ss`).
+ *
+ * Scanned by hand for the reason given on `BOUNDARY_PUNCT`.
+ */
+const EDGE_PUNCT = new Set('!?*~_-/\\|^%&=+.,:;…–—¡¿"\'`‘’“”');
+
+function stripEdgePunct(text: string): string {
+  let start = 0;
+  while (start < text.length && EDGE_PUNCT.has(text[start])) start++;
+  let end = text.length;
+  while (end > start && EDGE_PUNCT.has(text[end - 1])) end--;
+  return text.slice(start, end);
+}
+
+/**
+ * Safelisted for another sense, but also insults or slurs. On their own they
+ * are excused; with punctuation they have always been caught ("you dick!"),
+ * and excusing that too would lose real abuse.
+ */
+const FLAGGED_WITH_PUNCTUATION = new Set(['dick', 'loser', 'pansies', 'dike', 'pouf']);
+
+/** One word, possibly disguised with symbols; no separators inside it. */
+const SINGLE_WORD_SEGMENT_RE = /^[\p{L}\p{M}\p{N}$@!*]+$/u;
+
+const MIN_COMPOUND_PART_LENGTH = 3;
+
+const isCompoundPart = (part: string): boolean =>
+  part.length >= MIN_COMPOUND_PART_LENGTH && COMPOUND_WORDS.has(part);
+
+/**
+ * The first `compoundMatch` entry found inside one of `variants` where every
+ * leftover part is an ordinary word: "shitmagnet", but not "Takeshita".
+ */
+function findCompound(
+  variants: readonly string[],
+  index: DictionaryIndex,
+  config: ResolvedConfig
+): DictionaryEntry | null {
+  for (const { pattern, entry } of index.compounds) {
+    if (!passesFilters(entry, config)) continue;
+    for (const variant of variants) {
+      if (variant.length < pattern.length + MIN_COMPOUND_PART_LENGTH) continue;
+      for (let at = variant.indexOf(pattern); at !== -1; at = variant.indexOf(pattern, at + 1)) {
+        const before = variant.slice(0, at);
+        const after = variant.slice(at + pattern.length);
+        if ((!before || isCompoundPart(before)) && (!after || isCompoundPart(after))) {
+          return entry;
+        }
+      }
+    }
+  }
   return null;
 }
 
@@ -1508,6 +1728,12 @@ function matchToken(
         return buildResult(token, wordEntry, 'normalized', 0.85);
       }
     }
+  }
+
+  // Tier 2.8: a `compoundMatch` word joined to ordinary words.
+  if (!laterTiersExempt) {
+    const compound = findCompound(variants, index, config);
+    if (compound) return buildResult(token, compound, 'normalized', 0.85);
   }
   const normalizedRaw = normalize(raw, literalPastTier2);
 

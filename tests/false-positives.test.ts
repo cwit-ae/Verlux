@@ -389,7 +389,7 @@ describe('False Positives — Innocent Words', () => {
     'bhenchod', 'bc', 'madarchod', 'mc', 'chutiya', 'gandu',
     // Canonical forms whose benign look-alikes were safelisted this release —
     // the real profanity (and obfuscated aliases) must still be caught.
-    'smut', 'smutty', 'cock', 'hell', 'bitte', 'saala', 'bobo',
+    'smut', 'smutty', 'cock', 'hell', 'saala', 'bobo',
     // Short aliases must still hit when typed exactly or via their
     // explicitly listed punctuated forms (Tier 1 surface lookup is
     // unaffected by MIN_VARIANT_KEY_LENGTH).
@@ -410,11 +410,12 @@ describe('False Positives — Innocent Words', () => {
  */
 describe('Language-scoped safelist', () => {
   const CROSS_LANGUAGE_COLLISIONS: Array<[string, string]> = [
-    // [ everyday English word, language whose dictionary it collides with ]
+    // [ everyday word, language whose dictionary it collides with ]
     ['con', 'fr'],     // fr: insult/high — "pros and cons", "a con artist"
     ['cons', 'fr'],    // fr: `normalized` plural of `con`
     ['bite', 'fr'],    // fr: sexual — "a snake bite"
     ['bites', 'fr'],   // fr: `normalized` plural of `bite`
+    ['bitte', 'fr'],   // fr: alias of `bite` — German for "please"
   ];
 
   describe('safe under the default all-languages config', () => {
