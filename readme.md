@@ -393,9 +393,9 @@ We evaluated our dataset against a 90-sample test corpus structured to mirror th
 | Metric          | Value |
 | --------------- | ----- |
 | Precision       | 97.9% |
-| Recall          | 97.9% |
-| F1 Score        | 97.9% |
-| Accuracy        | 97.8% |
+| Recall          | 95.8% |
+| F1 Score        | 96.8% |
+| Accuracy        | 96.7% |
 | False Positives | 1     |
 
 <details>
@@ -403,12 +403,12 @@ We evaluated our dataset against a 90-sample test corpus structured to mirror th
 
 |                  | Predicted Hateful | Predicted Clean |
 | ---------------- | ----------------- | --------------- |
-| Actually Hateful | 47 (TP)           | 1 (FN)          |
+| Actually Hateful | 46 (TP)           | 2 (FN)          |
 | Actually Clean   | 1 (FP)            | 41 (TN)         |
 
 **Detected by our dataset:** explicit slurs in three languages, identity-targeted pejoratives, dehumanising vocabulary, explicit threats of violence, self-harm incitement, leet- and separator-obfuscated profanity, Hinglish abuse, Spanish and Latin American slang with and without diacritics, and multilingual abuse mixed within a single utterance.
 
-**The single false negative** is a passive-voice threat constructed entirely from a non-canonical inflection of a dictionary entry — illustrating the inherent limit of any dictionary-based system when the surface form drifts beyond enumerated variants.
+**The two false negatives** have different causes. One is a passive-voice threat constructed entirely from a non-canonical inflection of a dictionary entry — illustrating the inherent limit of any dictionary-based system when the surface form drifts beyond enumerated variants. The other is an insult that uses _"scammer"_, which is deliberately not in the dictionary because in support conversations it usually names the subject of a report rather than abuse.
 
 **The single false positive** is a benign business idiom that happens to contain a verb listed in the threat category. Such collisions are an unavoidable trade-off for a dictionary that takes incitement vocabulary seriously; they can be neutralised in production by adding the offending term to a per-application `whitelist`.
 
@@ -496,7 +496,7 @@ Measured on commodity developer hardware with the full multi-language index load
 | Cold start                    | Approximately 3 ms                                                  |
 | Memory footprint              | Approximately 2 MB                                                  |
 | Runtime dependencies          | 0                                                                   |
-| Test suite                    | 889 tests passing                                                   |
+| Test suite                    | 1,914 tests passing                                                 |
 
 > **Disclaimer.** All figures above are reported on the datasets, hardware, and Node.js versions available at the time of publication. They are provided for informational purposes only and do not constitute a guarantee of performance or accuracy for any specific production workload. Consumers are strongly encouraged to validate Verlux against their own representative data before relying on it in critical systems.
 
