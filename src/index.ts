@@ -216,6 +216,28 @@ function validatePhraseEntry(entry: PhraseEntry, i: number): void {
 }
 
 /**
+ * `added` on top of `existing`. An existing entry with the same language and
+ * text is replaced, so an app that reloads its list does not pile up copies.
+ * Entries are copied so that reusing an object cannot change a stored one.
+ */
+function mergeEntries<T extends { language: string }>(
+  existing: T[],
+  added: T[],
+  text: (entry: T) => string
+): T[] {
+  const key = (entry: T): string => `${entry.language}\0${text(entry).toLowerCase()}`;
+  const replaced = new Set(added.map(key));
+  return [
+    ...existing.filter(entry => !replaced.has(key(entry))),
+    ...added.map(entry => ({ ...entry })),
+  ];
+}
+
+// Room for every combination of the built-in languages, so those are never
+// evicted. Only custom languages can make enough combinations to reach it.
+const MAX_CACHED_INDEXES = 2 ** availableLanguages().length;
+
+/**
  * Create a Verlux instance. Can be used with default or custom config.
  */
 function createInstance(defaultConfig?: VerluxConfig) {
@@ -226,22 +248,53 @@ function createInstance(defaultConfig?: VerluxConfig) {
   const phrases = getPhrases(baseConfig.languages);
   let index = buildIndex(words, phrases);
 
+  // Entries added at runtime. Kept apart from the built-in ones so that every
+  // rebuild, including the per-call indexes below, can include them.
+  let customWords: DictionaryEntry[] = [];
+  let customPhrases: PhraseEntry[] = [];
+
   // Per-call `languages` requests previously rebuilt the index on every
   // `detect()` invocation — a real CPU-amplification vector for any caller
   // that forwards user-controlled language preferences (≈70× cost on a hot
-  // path). Cache by a stable key so repeated calls reuse the built index.
-  // The set of distinct keys is bounded by the powerset of supported
-  // languages (≤ 2^N for N supported), so the cache cannot grow unbounded.
+  // path). Cache by language set so repeated calls reuse the built index.
+  // Only known codes are part of the key, each once and in a fixed order, so
+  // made-up, repeated or reordered codes cannot add indexes to the cache.
   const callIndexCache = new Map<string, ReturnType<typeof buildIndex>>();
+  let knownLanguages = availableLanguages();
   function getIndexFor(languages: string[] | null): ReturnType<typeof buildIndex> {
     if (!languages) return index;
-    const key = [...languages].sort().join(' ');
+    const codes = knownLanguages.filter(code => languages.includes(code));
+    const key = codes.join('\0');
     let cached = callIndexCache.get(key);
     if (!cached) {
-      cached = buildIndex(getWords(languages), getPhrases(languages));
+      const inCodes = (entry: { language: string }): boolean => codes.includes(entry.language);
+      cached = buildIndex(
+        [...getWords(codes), ...customWords.filter(inCodes)],
+        [...getPhrases(codes), ...customPhrases.filter(inCodes)]
+      );
+      if (callIndexCache.size >= MAX_CACHED_INDEXES) {
+        // A Map keeps insertion order, so the first key is the oldest.
+        callIndexCache.delete(callIndexCache.keys().next().value!);
+      }
       callIndexCache.set(key, cached);
     }
     return cached;
+  }
+
+  /**
+   * Rebuild with new custom entries. They are stored only once the build has
+   * succeeded: an entry that cannot be indexed must not break later updates.
+   */
+  function setCustomEntries(newWords: DictionaryEntry[], newPhrases: PhraseEntry[]): void {
+    index = buildIndex([...words, ...newWords], [...phrases, ...newPhrases]);
+    customWords = newWords;
+    customPhrases = newPhrases;
+    knownLanguages = [...new Set([
+      ...availableLanguages(),
+      ...newWords.map(entry => entry.language),
+      ...newPhrases.map(entry => entry.language),
+    ])];
+    callIndexCache.clear();
   }
 
   return {
@@ -314,7 +367,8 @@ function createInstance(defaultConfig?: VerluxConfig) {
     },
 
     /**
-     * Add custom words to the dictionary at runtime.
+     * Add custom words to the dictionary at runtime. Earlier additions are
+     * kept; adding a word again in the same language replaces it.
      * Throws TypeError if any entry is malformed.
      */
     addWords(entries: DictionaryEntry[]): void {
@@ -322,12 +376,15 @@ function createInstance(defaultConfig?: VerluxConfig) {
         throw new TypeError('verlux: addWords expects an array of DictionaryEntry');
       }
       entries.forEach(validateDictionaryEntry);
-      const allWords = [...words, ...entries];
-      index = buildIndex(allWords, phrases);
+      setCustomEntries(
+        mergeEntries(customWords, entries, entry => entry.word),
+        customPhrases
+      );
     },
 
     /**
-     * Add custom phrases to the dictionary at runtime.
+     * Add custom phrases to the dictionary at runtime. Earlier additions are
+     * kept; adding a phrase again in the same language replaces it.
      * Throws TypeError if any entry is malformed.
      */
     addPhrases(entries: PhraseEntry[]): void {
@@ -335,8 +392,10 @@ function createInstance(defaultConfig?: VerluxConfig) {
         throw new TypeError('verlux: addPhrases expects an array of PhraseEntry');
       }
       entries.forEach(validatePhraseEntry);
-      const allPhrases = [...phrases, ...entries];
-      index = buildIndex(words, allPhrases);
+      setCustomEntries(
+        customWords,
+        mergeEntries(customPhrases, entries, entry => entry.phrase)
+      );
     },
 
     /**
