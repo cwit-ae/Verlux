@@ -20,6 +20,12 @@ Each entry names *what* changed and, where the reasoning is not obvious from the
 
 ### Fixed
 
+- **(1.1.1) Custom words and phrases are no longer lost.** Each `addWords` or `addPhrases` call rebuilt the index from the built-in entries plus its own, so it silently dropped everything added before it, including words when phrases were added and the reverse. Additions are now kept. Adding the same word or phrase again in the same language replaces the earlier custom entry, so reloading a list does not pile up copies. An entry that cannot be indexed is not kept, so it cannot break later calls. If you relied on a second call to remove earlier entries, create a new instance instead.
+
+- **(1.1.1) Custom words and phrases now work with per-call `languages`.** Those calls used an index of built-in entries only, so custom entries were missed. They are now included when their language is requested, including a language that only custom entries use.
+
+- **(1.1.1) Made-up `languages` codes no longer use up memory.** Every distinct per-call list was cached with its own index, including lists with unknown or repeated codes, so an app that passes user input to `languages` could run out of memory. 60 made-up codes added 26 MB; they now add none. Only known codes count, each once and in a fixed order, and the cache is limited to 32 indexes: enough for every combination of the built-in languages. As a result, the order of `languages` no longer affects which entry is reported when languages share a spelling.
+
 - **(1.1.0) The surname Putin is no longer flagged.** `putin` was listed as a spelling of the French `putain`, so every mention of the name was reported as a medium-severity insult. That spelling has been removed, in every language setting. `putain`, `putains`, `poutain`, `put@in` and `ptn` are still caught. The trade-off is that `putin` typed as a misspelling of `putain` is missed, and so is `put@in!!`, which only matched through it.
 
 - **(1.1.0) Names containing "shit" are no longer flagged.** Harshit, Rakshita, Ishita, Kshitij, Yamashita and similar names were reported as medium-severity insults because `shit` matched anywhere inside a word. Inside a longer word it now counts only when every leftover part is an ordinary word of at least three letters (see `compoundMatch` below). Inflections and set phrases are listed as aliases. `Dikshit` and `Dishit` are safelisted too, because each is one edit from `dipshit` (fuzzy similarity 0.857, threshold 0.85).
@@ -84,6 +90,8 @@ Each entry names *what* changed and, where the reasoning is not obvious from the
 
 ### Tests
 
+- (1.1.1) New [`tests/custom-entries.test.ts`](./tests/custom-entries.test.ts): keeping, replacing and rejecting custom entries, custom entries with per-call `languages`, and the limits on the per-call index cache.
+
 - (1.1.0) New [`tests/shit-whole-word.test.ts`](./tests/shit-whole-word.test.ts): 87 names, each tested alone, in a sentence, and in possessive, hyphenated, email, handle and numbered forms, plus the compounds and disguised spellings that must still match. New [`tests/release-1.1.0.test.ts`](./tests/release-1.1.0.test.ts): the new terms and their clean counterparts, exact `original` text, `bitte`, including insults that must still be caught (`you dick!`), and the surname Putin alongside the `putain` spellings that must still match. New suites cover compound matching, punctuation around safelisted words, the inside-word audit, word context and `knownNames`. [`tests/redos.test.ts`](./tests/redos.test.ts) also checks that context rules stay fast when every word in a long message is a match. Compared with 1.0.21, the benchmark, Hinglish audit and Devanagari audit results are unchanged. The alphanumeric-code audit flags seven fewer random codes (unspaced Eircodes 6 → 4, random references 15 → 10); its username check was skipped because the optional word list is not installed. `perf-probe.mjs` shows no clear speed change over 20 alternating runs: the mean was 232 µs per call on 1.0.21 and 233 µs on this version, and the median 234 µs and 228 µs. The ESM JavaScript grew from 371 KB to 399 KB (73 KB to 82 KB gzipped).
 
 - New [`tests/phrase-context.test.ts`](./tests/phrase-context.test.ts) (139 assertions): contraction expansion, including what is deliberately not expanded; contracted threats and insults; the full-form threats that must still match; an everyday-language corpus (billing, IT, health, sales copy, Hinglish and Spanish idioms) that must come back clean, which is the regression corpus for any future narrowing of a phrase entry; exact `original` slices and whitelisting under either spelling; and the context rules through `addPhrases` (single and multi-word neighbours, punctuation, line breaks, emoji, phrases longer than five words, validation errors). The `you will pay` cases previously in `verlux.test.ts` moved here.
@@ -91,6 +99,8 @@ Each entry names *what* changed and, where the reasoning is not obvious from the
 - New [`tests/devanagari.test.ts`](./tests/devanagari.test.ts) (94 assertions): schwa-deletion romanizations asserted individually (including the `साल` → `saal` / `दाल` → `daal` cases that must not gain a vowel, and the single-syllable and nasal-coda guards); both retroflex-flap readings; a regression test that the Hinglish folds reach the romanized form; native-script recall over every `hi-latn` entry; position mapping back to the original string and Devanagari embedded in Latin text; the safelist-via-romanization path, including that it uses faithful romanizations only (छूट exempt, चूत still flagged) and that a natively-listed entry outranks the exemption; and the precomposed/decomposed nuqta equivalence guard.
 
 ### Performance
+
+- **(1.1.1) No measurable change in speed.** Compared with 1.1.0 in alternating processes (median of nine each), `detect()` with and without `languages`, `createInstance()` and `addWords()` were all within run-to-run variation. Calls without `languages` run the same code as before.
 
 - **Contraction expansion and phrase context rules cost nothing on text without contractions, and about 6% on contraction-heavy chat.** Measured A/B against the previous build with interleaved runs: 1.00× on a contraction-free corpus, 1.06× on one where most sentences contain `I'm`, `don't`, `you'll` and similar. The expanded pass only builds windows that contain an expansion and start on a word that some phrase starts with, and both checks are O(1) before anything is normalized. Context rules are evaluated only on a match.
 
@@ -104,6 +114,8 @@ Each entry names *what* changed and, where the reasoning is not obvious from the
 - New [`tests/transliteration-scope.test.ts`](./tests/transliteration-scope.test.ts) (61 assertions): the reported `dikhai` regression in isolation and in running Hindi prose; the twenty-word cross-language fold corpus, each annotated with the fold that used to produce the hit; the `hi-latn` safelist entries and the compounds that must stay clean *without* being safelisted; a guard that safelisting has not shielded the real roots; the language-scoping trade for `phool`; a property check that no fold-only input can return a non-`hi-latn` match; and the differential invariant that the transliteration tier adds no coverage of its own over any dictionary surface form — the assertion that makes the scoping provably free.
 
 ### Docs
+
+- (1.1.1) README: how repeated `addWords` and `addPhrases` calls behave.
 
 - (1.1.0) README: added `fr` and `de` to the `DetectionResult.language` comment, documented `knownNames` and the new word-entry fields, and added Limitations entries on compounds and single-word context. English phrases 95 → 96 (total 147 → 148). The substring-collision corpus is **584** inputs, as counted by `scripts/count-fp-corpus.mjs`: the README said 581 (its fuzzy row said 401 instead of 404), and the contribution guide and false-positive issue template said 468. All of them now say 584.
 
