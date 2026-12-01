@@ -289,6 +289,8 @@ verlux.addPhrases([
 ]);
 ```
 
+Additions build up: each call keeps the words and phrases added before it. Adding one again in the same language replaces the earlier custom entry, so a list can be reloaded safely. They apply to that instance only, and also when a call sets `languages` to include their language. Each call rebuilds the index, so add entries in one batch where you can.
+
 Phrases are matched as written and with English contractions spelled out, so a phrase entered as `you will pay for this` also matches `you'll pay for this`, and one entered with a contraction matches the full form. Context words are compared the same way (`"not"` also matches `didn't`) and case-insensitively; for Hinglish phrases they go through the same spelling folds as the phrase itself. Punctuation between a phrase and its neighbour breaks the link: `notFollowedBy: ["down"]` does not cancel `"it should die. Down with it"`. `atClauseEnd` is satisfied by the end of the text, a line break, or any punctuation or emoji, but not by another word. Phrases may be any length.
 
 Word entries also accept these optional fields:
