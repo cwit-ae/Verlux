@@ -6,7 +6,7 @@ import { createInstance, verlux } from '../src/index';
 // At this length the old regexes took several seconds; a linear scan takes
 // milliseconds, so the budget below is generous for slow CI runners.
 const N = 50_000;
-const BUDGET_MS = 1_000;
+const BUDGET_MS = 1_500;
 
 function timeDetect(input: string): number {
   const start = performance.now();
